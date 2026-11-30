@@ -8,7 +8,7 @@ import '../theme/app_theme.dart';
 import '../utils/format.dart';
 
 Future<void> showWalletSwitcherSheet(BuildContext context, WidgetRef ref) async {
-  var metric = 'income';
+  var metric = 'balance';
   await showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.white,

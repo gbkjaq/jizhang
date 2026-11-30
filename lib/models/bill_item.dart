@@ -31,6 +31,9 @@ class BillItem {
     required this.updatedAt,
   }) : paymentMethod = paymentMethod;
 
+  /// 净额：收入记为正，支出记为负（负数支出视为退款，记为正）。
+  double get netAmount => type == 'income' ? amount : -amount;
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,

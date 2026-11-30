@@ -427,10 +427,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           ),
         ),
         Expanded(
-          child: Row(
-            spacing: 8,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: children,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: children,
+            ),
           ),
         ),
       ],

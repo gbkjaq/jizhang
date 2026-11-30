@@ -9,7 +9,9 @@ import '../providers/chart_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/payment_method_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/chart_stats.dart';
 import '../utils/icon_helper.dart';
+import '../widgets/chart_type_selector.dart';
 import '../widgets/payment_method_widgets.dart';
 
 class ChartPage extends ConsumerStatefulWidget {
@@ -233,8 +235,14 @@ class _ChartPageState extends ConsumerState<ChartPage> {
 
     final type = ref.watch(chartTypeProvider);
     final period = ref.watch(chartPeriodProvider);
-    final filtered = _bills.where((b) => b.type == type).toList();
-    final total = filtered.fold<double>(0, (s, b) => s + b.amount);
+    final isBalance = type == 'balance';
+    final filtered = isBalance
+        ? List<BillItem>.from(_bills)
+        : _bills.where((b) => b.type == type).toList();
+    final total = filtered.fold<double>(
+      0,
+      (s, b) => s + (isBalance ? b.netAmount : b.amount),
+    );
 
     // 用于动画切换的唯一key
     String periodKey;
@@ -267,7 +275,8 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                       padding: EdgeInsets.zero,
                       children: [
                         _buildSummaryAndChart(total, filtered, period),
-                        _buildRankingList(filtered, total, type, period),
+                        if (shouldShowRanking(type))
+                          _buildRankingList(filtered, total, type, period),
                       ],
                     ),
                   ),
@@ -312,7 +321,6 @@ class _ChartPageState extends ConsumerState<ChartPage> {
 
   // ==================== 顶部标题 ====================
   Widget _buildHeader(String type) {
-    final label = type == 'expense' ? '支出' : '收入';
     return Container(
       color: AppColors.primary,
       padding: EdgeInsets.only(
@@ -320,26 +328,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         bottom: 10,
       ),
       child: Center(
-        child: GestureDetector(
-          onTap: () {
-            ref
-                .read(chartTypeProvider.notifier)
-                .set(type == 'expense' ? 'income' : 'expense');
-          },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(width: 22),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Icon(Icons.arrow_drop_down, size: 22),
-            ],
-          ),
+        child: ChartTypeSelector(
+          value: type,
+          onChanged: (value) => ref.read(chartTypeProvider.notifier).set(value),
         ),
       ),
     );
@@ -601,10 +592,17 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         divisor = 12;
     }
     final avg = divisor > 0 ? total / divisor : 0.0;
-    final typeLabel = ref.read(chartTypeProvider) == 'expense' ? '支出' : '收入';
+    final chartType = ref.read(chartTypeProvider);
+    final isBalance = chartType == 'balance';
+    final typeLabel = chartType == 'expense'
+        ? '支出'
+        : isBalance
+            ? '结余'
+            : '收入';
 
     // 构建数据点
     final dataMap = <int, double>{};
+    double valueOf(BillItem b) => isBalance ? b.netAmount : b.amount;
     int xCount;
     String Function(int) labelFn;
 
@@ -617,7 +615,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           if (d == null) continue;
           final idx = d.difference(w.startDate).inDays;
           if (idx >= 0 && idx < 7)
-            dataMap[idx] = (dataMap[idx] ?? 0) + b.amount;
+            dataMap[idx] = (dataMap[idx] ?? 0) + valueOf(b);
         }
         labelFn = (i) {
           final d = w.startDate.add(Duration(days: i));
@@ -629,7 +627,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         for (final b in filtered) {
           final d = DateTime.tryParse(b.date);
           if (d == null) continue;
-          dataMap[d.day - 1] = (dataMap[d.day - 1] ?? 0) + b.amount;
+          dataMap[d.day - 1] = (dataMap[d.day - 1] ?? 0) + valueOf(b);
         }
         labelFn = (i) => '${i + 1}';
       case ChartPeriod.year:
@@ -637,20 +635,23 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         for (final b in filtered) {
           final d = DateTime.tryParse(b.date);
           if (d == null) continue;
-          dataMap[d.month - 1] = (dataMap[d.month - 1] ?? 0) + b.amount;
+          dataMap[d.month - 1] = (dataMap[d.month - 1] ?? 0) + valueOf(b);
         }
         labelFn = (i) => '${i + 1}月';
     }
 
     final spots = <FlSpot>[];
-    double maxY = 0;
     for (int i = 0; i < xCount; i++) {
-      final v = dataMap[i] ?? 0;
-      spots.add(FlSpot(i.toDouble(), v));
-      if (v > maxY) maxY = v;
+      spots.add(FlSpot(i.toDouble(), dataMap[i] ?? 0));
     }
-    final hasData = maxY > 0;
-    final chartMaxY = hasData ? maxY * 1.15 : 100.0;
+    final bounds = chartYBounds(dataMap.values, allowNegative: isBalance);
+    final hasData = bounds.hasData;
+    final chartMinY = bounds.minY;
+    final chartMaxY = bounds.maxY;
+    double peak = 0;
+    for (final value in dataMap.values) {
+      if (value > peak) peak = value;
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -685,7 +686,10 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                 // 图表区域高度 = SizedBox高度 - top padding - bottom reserved(22)
                 final double topPad = 8;
                 final chartAreaH = 180.0 - topPad - 22;
-                final maxYRatio = hasData ? maxY / chartMaxY : 0.0;
+                final range = chartMaxY - chartMinY;
+                final maxYRatio = hasData && range > 0
+                    ? (peak - chartMinY) / range
+                    : 0.0;
                 final maxYTop = topPad + chartAreaH * (1 - maxYRatio);
                 return Stack(
                   children: [
@@ -695,7 +699,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                         right: 0,
                         top: maxYTop - 24,
                         child: Text(
-                          maxY.toStringAsFixed(2),
+                          peak.toStringAsFixed(2),
                           style: const TextStyle(
                             fontSize: 11,
                             color: Colors.black45,
@@ -710,12 +714,14 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                         LineChartData(
                           minX: -0.3,
                           maxX: (xCount - 1).toDouble() + 0.3,
-                          minY: 0,
+                          minY: chartMinY,
                           maxY: chartMaxY,
                           gridData: FlGridData(
                             show: true,
                             drawVerticalLine: false,
-                            horizontalInterval: hasData ? maxY : chartMaxY,
+                            horizontalInterval: hasData
+                                ? (peak > 0 ? peak : -chartMinY)
+                                : chartMaxY,
                             getDrawingHorizontalLine: (value) {
                               return FlLine(
                                 color: Colors.grey.shade300,
@@ -774,7 +780,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                               dotData: FlDotData(
                                 show: true,
                                 getDotPainter: (spot, _, _, _) {
-                                  final hasVal = spot.y > 0;
+                                  final hasVal = isBalance
+                                      ? spot.y != 0
+                                      : spot.y > 0;
                                   return FlDotCirclePainter(
                                     radius: hasVal ? 4 : 2.5,
                                     color: hasVal
@@ -814,11 +822,14 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                                     if (idx >= 0 &&
                                         idx < xCount &&
                                         dataMap[idx] != null &&
-                                        dataMap[idx]! > 0) {
+                                        (isBalance
+                                            ? dataMap[idx] != 0
+                                            : dataMap[idx]! > 0)) {
                                       final topBills = _getTopBillsForSpot(
                                         idx,
                                         filtered,
                                         period,
+                                        showAllBills: isBalance,
                                       );
                                       if (topBills.isNotEmpty) {
                                         _showTopBillsSheet(
@@ -827,6 +838,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                                           idx,
                                           period,
                                           typeLabel,
+                                          isBalance,
                                         );
                                       }
                                     }
@@ -836,7 +848,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                               getTooltipItems: (spots) => spots
                                   .map(
                                     (s) => LineTooltipItem(
-                                      s.y.toStringAsFixed(2),
+                                      isBalance
+                                          ? signedAmountText(s.y)
+                                          : s.y.toStringAsFixed(2),
                                       const TextStyle(
                                         fontSize: 12,
                                         color: Colors.white,
@@ -1199,12 +1213,13 @@ class _ChartPageState extends ConsumerState<ChartPage> {
     );
   }
 
-  // ==================== 点击数据点：当日 Top3 账单 ====================
+  // ==================== 点击数据点：该周期账单 ====================
   List<BillItem> _getTopBillsForSpot(
     int spotIdx,
     List<BillItem> filtered,
-    ChartPeriod period,
-  ) {
+    ChartPeriod period, {
+    bool showAllBills = false,
+  }) {
     String datePrefix;
     switch (period) {
       case ChartPeriod.week:
@@ -1220,11 +1235,11 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         final y = ref.read(selectedYearProvider);
         datePrefix = '$y-${(spotIdx + 1).toString().padLeft(2, '0')}';
     }
-    final dayBills = filtered
-        .where((b) => b.date.startsWith(datePrefix))
-        .toList();
-    dayBills.sort((a, b) => b.amount.compareTo(a.amount));
-    return dayBills.take(3).toList();
+    return billsForChartSpot(
+      bills: filtered,
+      datePrefix: datePrefix,
+      limitToTop3: !showAllBills,
+    );
   }
 
   void _showTopBillsSheet(
@@ -1233,6 +1248,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
     int spotIdx,
     ChartPeriod period,
     String typeLabel,
+    bool isBalance,
   ) {
     String dateLabel;
     switch (period) {
@@ -1274,7 +1290,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '$dateLabel $typeLabel Top${topBills.length}',
+                  isBalance
+                      ? '$dateLabel $typeLabel：全部账单'
+                      : '$dateLabel $typeLabel Top${topBills.length}',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -1282,7 +1300,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '共 ${topBills.fold<double>(0, (s, b) => s + b.amount).toStringAsFixed(2)} 元',
+                  isBalance
+                      ? '净额 ${signedAmountText(topBills.fold<double>(0, (s, b) => s + b.netAmount))} 元'
+                      : '共 ${topBills.fold<double>(0, (s, b) => s + b.amount).toStringAsFixed(2)} 元',
                   style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
                 ),
                 const SizedBox(height: 12),
@@ -1376,7 +1396,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                         ),
                         // 金额
                         Text(
-                          '${_fmtAmount(bill.amount)} 元',
+                          isBalance
+                              ? '${signedAmountText(bill.netAmount)} 元'
+                              : '${_fmtAmount(bill.amount)} 元',
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
