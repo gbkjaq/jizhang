@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database_helper.dart';
 import '../models/bill_item.dart';
+import '../models/wallet_item.dart';
 import 'wallet_provider.dart';
 
 /// 当前选中的年月，格式 "2025-11"
@@ -88,3 +89,10 @@ final monthlySummaryProvider =
     AsyncNotifierProvider<MonthlySummaryNotifier, MonthlySummary>(
       MonthlySummaryNotifier.new,
     );
+
+/// 按钱包分组的月度收支统计，跟随首页选中的月份。
+final walletMonthlySummaryProvider =
+    FutureProvider<Map<String, WalletMonthlySummary>>((ref) async {
+  final month = ref.watch(selectedMonthProvider);
+  return DatabaseHelper.instance.getMonthlySummariesByWallet(month);
+});

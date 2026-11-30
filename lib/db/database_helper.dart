@@ -820,6 +820,44 @@ class DatabaseHelper {
     return wallet;
   }
 
+  Future<int> renameWallet(String id, String name) async {
+    final db = await database;
+    return db.update(
+      'wallets',
+      {
+        'name': name.trim(),
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// 按钱包聚合某月的收入和支出（yearMonth 格式: "2026-03"）。
+  Future<Map<String, WalletMonthlySummary>> getMonthlySummariesByWallet(
+    String yearMonth,
+  ) async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT wallet_id,
+        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
+        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
+      FROM bills
+      WHERE date LIKE ?
+      GROUP BY wallet_id
+      ''',
+      ['$yearMonth%'],
+    );
+    return {
+      for (final row in rows)
+        row['wallet_id'] as String: WalletMonthlySummary(
+          income: (row['income'] as num).toDouble(),
+          expense: (row['expense'] as num).toDouble(),
+        ),
+    };
+  }
+
   Future<List<AssetItem>> getAssets({String? walletId}) async {
     final db = await database;
     final args = <Object?>[];

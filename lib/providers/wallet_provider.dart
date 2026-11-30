@@ -28,6 +28,14 @@ class CurrentWalletNotifier extends AsyncNotifier<String> {
     ref.invalidate(walletsProvider);
     return wallet;
   }
+
+  Future<void> renameWallet(String walletId, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw ArgumentError('钱包名称不能为空');
+    await _db.renameWallet(walletId, trimmed);
+    ref.invalidate(walletsProvider);
+    ref.invalidate(currentWalletProvider);
+  }
 }
 
 final currentWalletIdProvider =

@@ -38,3 +38,14 @@ class WalletItem {
     );
   }
 }
+
+/// 单个钱包的月度收支统计。
+class WalletMonthlySummary {
+  final double income;
+  final double expense;
+
+  const WalletMonthlySummary({this.income = 0, this.expense = 0});
+
+  /// 结余：支出为负数时直接相加，否则从收入中扣除支出。
+  double get balance => expense < 0 ? income + expense : income - expense;
+}
