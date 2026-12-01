@@ -32,10 +32,10 @@ class _BillStatementPageState extends ConsumerState<BillStatementPage> {
   }
 
   Future<_StatementData> _loadData() async {
-    final walletIds = await ref.read(includedWalletIdsProvider.future);
+    final walletId = await ref.read(currentWalletIdProvider.future);
     final bills = await _db.getAllBills(
       paymentMethod: _selectedPaymentMethod.isEmpty ? null : _selectedPaymentMethod,
-      walletIds: walletIds,
+      walletId: walletId,
     );
     final years = _extractYears(bills);
     if (!years.contains(_selectedYear)) {

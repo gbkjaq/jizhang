@@ -26,8 +26,8 @@ class BillListNotifier extends AsyncNotifier<List<BillItem>> {
   @override
   Future<List<BillItem>> build() async {
     final month = ref.watch(selectedMonthProvider);
-    final walletIds = await ref.watch(includedWalletIdsProvider.future);
-    return _db.getBillsByMonth(month, walletIds: walletIds);
+    final walletId = await ref.watch(currentWalletIdProvider.future);
+    return _db.getBillsByMonth(month, walletId: walletId);
   }
 
   Future<void> add(BillItem bill) async {
@@ -76,11 +76,11 @@ class MonthlySummaryNotifier extends AsyncNotifier<MonthlySummary> {
   @override
   Future<MonthlySummary> build() async {
     final month = ref.watch(selectedMonthProvider);
-    final walletIds = await ref.watch(includedWalletIdsProvider.future);
+    final walletId = await ref.watch(currentWalletIdProvider.future);
     // 监听账单列表变化，自动刷新汇总
     ref.watch(billListProvider);
-    final income = await _db.getMonthlyIncome(month, walletIds: walletIds);
-    final expense = await _db.getMonthlyExpense(month, walletIds: walletIds);
+    final income = await _db.getMonthlyIncome(month, walletId: walletId);
+    final expense = await _db.getMonthlyExpense(month, walletId: walletId);
     return MonthlySummary(income: income, expense: expense);
   }
 }

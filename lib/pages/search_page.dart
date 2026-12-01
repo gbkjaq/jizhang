@@ -47,10 +47,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final ids = await ref.read(includedWalletIdsProvider.future);
+      final walletId = await ref.read(currentWalletIdProvider.future);
       if (!mounted) return;
       setState(() {
-        _billsFuture = DatabaseHelper.instance.getAllBills(walletIds: ids);
+        _billsFuture = DatabaseHelper.instance.getAllBills(walletId: walletId);
       });
     });
   }
@@ -74,10 +74,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         });
       }
     });
-    ref.listen(includedWalletIdsProvider, (_, next) {
-      next.whenData((ids) {
+    ref.listen(currentWalletIdProvider, (_, next) {
+      next.whenData((walletId) {
         setState(() {
-          _billsFuture = DatabaseHelper.instance.getAllBills(walletIds: ids);
+          _billsFuture = DatabaseHelper.instance.getAllBills(walletId: walletId);
         });
       });
     });

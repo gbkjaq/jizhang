@@ -1,11 +1,11 @@
 {
-    "name": "罐头记账",
-    "short_name": "罐头记账",
+    "name": "我想赚钱",
+    "short_name": "我想赚钱",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "罐头记账 - 个人记账应用。",
+    "description": "我想赚钱 - 个人记账应用。",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
