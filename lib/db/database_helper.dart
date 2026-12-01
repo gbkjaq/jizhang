@@ -22,7 +22,12 @@ class DatabaseHelper {
   static const _defaultWalletId = BillItem.defaultWalletId;
   static const _defaultWalletName = '钱包1';
 
-  String _walletClause(String base, String? walletId) {
+  String _walletClause(String base, String? walletId, {List<String>? walletIds}) {
+    if (walletIds != null) {
+      if (walletIds.isEmpty) return '$base AND 1 = 0';
+      final placeholders = List.filled(walletIds.length, '?').join(', ');
+      return '$base AND wallet_id IN ($placeholders)';
+    }
     if (walletId == null) return base;
     return '$base AND wallet_id = ?';
   }
@@ -36,9 +41,12 @@ class DatabaseHelper {
     List<Object?> args, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) {
     final result = [...args];
-    if (walletId != null) {
+    if (walletIds != null) {
+      result.addAll(walletIds);
+    } else if (walletId != null) {
       result.add(walletId);
     }
     if (paymentMethod != null && paymentMethod.isNotEmpty) {
@@ -71,7 +79,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE bills (
@@ -155,6 +163,11 @@ class DatabaseHelper {
           await _createPaymentMethodsTable(db);
           await _seedDefaultPaymentMethods(db);
         }
+        if (oldVersion < 10) {
+          await db.execute(
+            "ALTER TABLE wallets ADD COLUMN include_in_total INTEGER NOT NULL DEFAULT 1",
+          );
+        }
       },
     );
   }
@@ -164,6 +177,7 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS wallets (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
+        include_in_total INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -226,6 +240,7 @@ class DatabaseHelper {
       {
         'id': _defaultWalletId,
         'name': _defaultWalletName,
+        'include_in_total': 1,
         'created_at': now,
         'updated_at': now,
       },
@@ -455,11 +470,16 @@ class DatabaseHelper {
   }
 
   /// 查询所有账单，按日期倒序
-  Future<List<BillItem>> getAllBills({String? walletId, String? paymentMethod}) async {
+  Future<List<BillItem>> getAllBills({
+    String? walletId,
+    String? paymentMethod,
+    List<String>? walletIds,
+  }) async {
     final db = await database;
-    final where = walletId == null
-        ? _paymentMethodClause('1 = 1', paymentMethod)
-        : _paymentMethodClause('wallet_id = ?', paymentMethod);
+    final where = _paymentMethodClause(
+      _walletClause('1 = 1', walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final rows = await db.query(
       'bills',
       where: where,
@@ -467,6 +487,7 @@ class DatabaseHelper {
         const <Object?>[],
         walletId: walletId,
         paymentMethod: paymentMethod,
+        walletIds: walletIds,
       ),
       orderBy: "substr(date, 1, 10) DESC, sort_at DESC, date DESC",
     );
@@ -479,6 +500,7 @@ class DatabaseHelper {
     String end, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
     final rows = await db.query(
@@ -487,6 +509,7 @@ class DatabaseHelper {
         _walletClause(
           "substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?",
           walletId,
+          walletIds: walletIds,
         ),
         paymentMethod,
       ),
@@ -494,6 +517,7 @@ class DatabaseHelper {
         [start, end],
         walletId: walletId,
         paymentMethod: paymentMethod,
+        walletIds: walletIds,
       ),
       orderBy: "substr(date, 1, 10) DESC, sort_at DESC, date DESC",
     );
@@ -505,18 +529,20 @@ class DatabaseHelper {
     String yearMonth, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
     final rows = await db.query(
       'bills',
       where: _paymentMethodClause(
-        _walletClause("date LIKE ?", walletId),
+        _walletClause("date LIKE ?", walletId, walletIds: walletIds),
         paymentMethod,
       ),
       whereArgs: _walletAndPaymentArgs(
         ['$yearMonth%'],
         walletId: walletId,
         paymentMethod: paymentMethod,
+        walletIds: walletIds,
       ),
       orderBy: "substr(date, 1, 10) DESC, sort_at DESC, date DESC",
     );
@@ -528,15 +554,20 @@ class DatabaseHelper {
     String id, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
     final rows = await db.query(
       'bills',
-      where: _paymentMethodClause(_walletClause('id = ?', walletId), paymentMethod),
+      where: _paymentMethodClause(
+        _walletClause('id = ?', walletId, walletIds: walletIds),
+        paymentMethod,
+      ),
       whereArgs: _walletAndPaymentArgs(
         [id],
         walletId: walletId,
         paymentMethod: paymentMethod,
+        walletIds: walletIds,
       ),
     );
     if (rows.isEmpty) return null;
@@ -561,21 +592,21 @@ class DatabaseHelper {
     String yearMonth, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause("type = 'income' AND date LIKE ?", walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final result = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ? AND wallet_id = ?")
-          : (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ? AND payment_method = ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ? AND wallet_id = ? AND payment_method = ?"),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? ['$yearMonth%'] : ['$yearMonth%', walletId])
-          : (walletId == null
-              ? ['$yearMonth%', paymentMethod]
-              : ['$yearMonth%', walletId, paymentMethod]),
+      'SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE $where',
+      _walletAndPaymentArgs(
+        ['$yearMonth%'],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     return (result.first['total'] as num).toDouble();
   }
@@ -585,21 +616,21 @@ class DatabaseHelper {
     String yearMonth, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause("type = 'expense' AND date LIKE ?", walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final result = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ? AND wallet_id = ?")
-          : (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ? AND payment_method = ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ? AND wallet_id = ? AND payment_method = ?"),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? ['$yearMonth%'] : ['$yearMonth%', walletId])
-          : (walletId == null
-              ? ['$yearMonth%', paymentMethod]
-              : ['$yearMonth%', walletId, paymentMethod]),
+      'SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE $where',
+      _walletAndPaymentArgs(
+        ['$yearMonth%'],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     return (result.first['total'] as num).toDouble();
   }
@@ -609,15 +640,20 @@ class DatabaseHelper {
     String year, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
     final rows = await db.query(
       'bills',
-      where: _paymentMethodClause(_walletClause("date LIKE ?", walletId), paymentMethod),
+      where: _paymentMethodClause(
+        _walletClause("date LIKE ?", walletId, walletIds: walletIds),
+        paymentMethod,
+      ),
       whereArgs: _walletAndPaymentArgs(
         ['$year%'],
         walletId: walletId,
         paymentMethod: paymentMethod,
+        walletIds: walletIds,
       ),
       orderBy: "substr(date, 1, 10) DESC, sort_at DESC, date DESC",
     );
@@ -629,21 +665,21 @@ class DatabaseHelper {
     String year, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause("type = 'income' AND date LIKE ?", walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final result = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ? AND wallet_id = ?")
-          : (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ? AND payment_method = ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'income' AND date LIKE ? AND wallet_id = ? AND payment_method = ?"),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? ['$year%'] : ['$year%', walletId])
-          : (walletId == null
-              ? ['$year%', paymentMethod]
-              : ['$year%', walletId, paymentMethod]),
+      'SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE $where',
+      _walletAndPaymentArgs(
+        ['$year%'],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     return (result.first['total'] as num).toDouble();
   }
@@ -653,21 +689,21 @@ class DatabaseHelper {
     String year, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause("type = 'expense' AND date LIKE ?", walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final result = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ? AND wallet_id = ?")
-          : (walletId == null
-              ? "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ? AND payment_method = ?"
-              : "SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE type = 'expense' AND date LIKE ? AND wallet_id = ? AND payment_method = ?"),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? ['$year%'] : ['$year%', walletId])
-          : (walletId == null
-              ? ['$year%', paymentMethod]
-              : ['$year%', walletId, paymentMethod]),
+      'SELECT COALESCE(SUM(amount), 0) as total FROM bills WHERE $where',
+      _walletAndPaymentArgs(
+        ['$year%'],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     return (result.first['total'] as num).toDouble();
   }
@@ -680,25 +716,21 @@ class DatabaseHelper {
     String datePrefix, {
     String? walletId,
     String? paymentMethod,
+    List<String>? walletIds,
   }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause("type = 'expense' AND date LIKE ?", walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final rows = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? "SELECT icon_id, COALESCE(SUM(amount), 0) as total FROM bills "
-                  "WHERE type = 'expense' AND date LIKE ? GROUP BY icon_id"
-              : "SELECT icon_id, COALESCE(SUM(amount), 0) as total FROM bills "
-                  "WHERE type = 'expense' AND date LIKE ? AND wallet_id = ? GROUP BY icon_id")
-          : (walletId == null
-              ? "SELECT icon_id, COALESCE(SUM(amount), 0) as total FROM bills "
-                  "WHERE type = 'expense' AND date LIKE ? AND payment_method = ? GROUP BY icon_id"
-              : "SELECT icon_id, COALESCE(SUM(amount), 0) as total FROM bills "
-                  "WHERE type = 'expense' AND date LIKE ? AND wallet_id = ? AND payment_method = ? GROUP BY icon_id"),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? ['$datePrefix%'] : ['$datePrefix%', walletId])
-          : (walletId == null
-              ? ['$datePrefix%', paymentMethod]
-              : ['$datePrefix%', walletId, paymentMethod]),
+      'SELECT icon_id, COALESCE(SUM(amount), 0) as total FROM bills WHERE $where GROUP BY icon_id',
+      _walletAndPaymentArgs(
+        ['$datePrefix%'],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     final result = <int, double>{};
     for (final row in rows) {
@@ -722,12 +754,17 @@ class DatabaseHelper {
     required String periodType,
     required String period,
     String? walletId,
+    List<String>? walletIds,
   }) async {
     final db = await database;
     final rows = await db.query(
       'budgets',
-      where: _walletClause('period_type = ? AND period = ?', walletId),
-      whereArgs: walletId == null ? [periodType, period] : [periodType, period, walletId],
+      where: _walletClause('period_type = ? AND period = ?', walletId, walletIds: walletIds),
+      whereArgs: _walletAndPaymentArgs(
+        [periodType, period],
+        walletId: walletId,
+        walletIds: walletIds,
+      ),
     );
     return rows.map((r) => BudgetItem.fromMap(r)).toList();
   }
@@ -833,6 +870,31 @@ class DatabaseHelper {
     );
   }
 
+  Future<int> setWalletIncludedInTotal(String id, bool included) async {
+    final db = await database;
+    return db.update(
+      'wallets',
+      {
+        'include_in_total': included ? 1 : 0,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<List<String>> getIncludedWalletIds() async {
+    final db = await database;
+    final rows = await db.query(
+      'wallets',
+      columns: ['id'],
+      where: 'include_in_total = ?',
+      whereArgs: [1],
+      orderBy: 'created_at ASC',
+    );
+    return rows.map((r) => r['id'] as String).toList();
+  }
+
   /// 按钱包聚合某月的收入和支出（yearMonth 格式: "2026-03"）。
   Future<Map<String, WalletMonthlySummary>> getMonthlySummariesByWallet(
     String yearMonth,
@@ -858,18 +920,13 @@ class DatabaseHelper {
     };
   }
 
-  Future<List<AssetItem>> getAssets({String? walletId}) async {
+  Future<List<AssetItem>> getAssets({String? walletId, List<String>? walletIds}) async {
     final db = await database;
-    final args = <Object?>[];
-    var where = '1 = 1';
-    if (walletId != null) {
-      where += ' AND wallet_id = ?';
-      args.add(walletId);
-    }
+    final where = _walletClause('1 = 1', walletId, walletIds: walletIds);
     final rows = await db.query(
       'asset_records',
       where: where,
-      whereArgs: args,
+      whereArgs: _walletAndPaymentArgs(const [], walletId: walletId, walletIds: walletIds),
       orderBy: 'created_at DESC',
     );
     return rows.map(AssetItem.fromMap).toList();
@@ -890,37 +947,47 @@ class DatabaseHelper {
   }
 
   /// 账单总条数
-  Future<int> getTotalBillCount({String? walletId, String? paymentMethod}) async {
+  Future<int> getTotalBillCount({
+    String? walletId,
+    String? paymentMethod,
+    List<String>? walletIds,
+  }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause('1 = 1', walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final result = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? 'SELECT COUNT(*) as cnt FROM bills'
-              : 'SELECT COUNT(*) as cnt FROM bills WHERE wallet_id = ?')
-          : (walletId == null
-              ? 'SELECT COUNT(*) as cnt FROM bills WHERE payment_method = ?'
-              : 'SELECT COUNT(*) as cnt FROM bills WHERE wallet_id = ? AND payment_method = ?'),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? [] : [walletId])
-          : (walletId == null ? [paymentMethod] : [walletId, paymentMethod]),
+      'SELECT COUNT(*) as cnt FROM bills WHERE $where',
+      _walletAndPaymentArgs(
+        const [],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     return (result.first['cnt'] as int?) ?? 0;
   }
 
   /// 所有账单 distinct 的 yyyy-MM-dd 日期，按升序
-  Future<List<String>> getDistinctBillDates({String? walletId, String? paymentMethod}) async {
+  Future<List<String>> getDistinctBillDates({
+    String? walletId,
+    String? paymentMethod,
+    List<String>? walletIds,
+  }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause('1 = 1', walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final rows = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? "SELECT DISTINCT substr(date, 1, 10) AS d FROM bills ORDER BY d ASC"
-              : "SELECT DISTINCT substr(date, 1, 10) AS d FROM bills WHERE wallet_id = ? ORDER BY d ASC")
-          : (walletId == null
-              ? "SELECT DISTINCT substr(date, 1, 10) AS d FROM bills WHERE payment_method = ? ORDER BY d ASC"
-              : "SELECT DISTINCT substr(date, 1, 10) AS d FROM bills WHERE wallet_id = ? AND payment_method = ? ORDER BY d ASC"),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? [] : [walletId])
-          : (walletId == null ? [paymentMethod] : [walletId, paymentMethod]),
+      'SELECT DISTINCT substr(date, 1, 10) AS d FROM bills WHERE $where ORDER BY d ASC',
+      _walletAndPaymentArgs(
+        const [],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     return [
       for (final row in rows)
@@ -930,19 +997,24 @@ class DatabaseHelper {
 
   /// 各 icon_id 对应的账单笔数（不区分收支），用于徽章成就判定。
   /// 返回 `Map<icon_id, 笔数>`
-  Future<Map<int, int>> getBillCountGroupByIconId({String? walletId, String? paymentMethod}) async {
+  Future<Map<int, int>> getBillCountGroupByIconId({
+    String? walletId,
+    String? paymentMethod,
+    List<String>? walletIds,
+  }) async {
     final db = await database;
+    final where = _paymentMethodClause(
+      _walletClause('1 = 1', walletId, walletIds: walletIds),
+      paymentMethod,
+    );
     final rows = await db.rawQuery(
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null
-              ? 'SELECT icon_id, COUNT(*) AS cnt FROM bills GROUP BY icon_id'
-              : 'SELECT icon_id, COUNT(*) AS cnt FROM bills WHERE wallet_id = ? GROUP BY icon_id')
-          : (walletId == null
-              ? 'SELECT icon_id, COUNT(*) AS cnt FROM bills WHERE payment_method = ? GROUP BY icon_id'
-              : 'SELECT icon_id, COUNT(*) AS cnt FROM bills WHERE wallet_id = ? AND payment_method = ? GROUP BY icon_id'),
-      paymentMethod == null || paymentMethod.isEmpty
-          ? (walletId == null ? [] : [walletId])
-          : (walletId == null ? [paymentMethod] : [walletId, paymentMethod]),
+      'SELECT icon_id, COUNT(*) AS cnt FROM bills WHERE $where GROUP BY icon_id',
+      _walletAndPaymentArgs(
+        const [],
+        walletId: walletId,
+        paymentMethod: paymentMethod,
+        walletIds: walletIds,
+      ),
     );
     final result = <int, int>{};
     for (final row in rows) {

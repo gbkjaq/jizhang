@@ -5,6 +5,7 @@ import '../data/account_data.dart';
 import '../db/database_helper.dart';
 import '../models/bill_item.dart';
 import '../providers/payment_method_provider.dart';
+import '../providers/wallet_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../utils/icon_helper.dart';
@@ -24,7 +25,7 @@ class SearchPage extends ConsumerStatefulWidget {
 
 class _SearchPageState extends ConsumerState<SearchPage> {
   final TextEditingController _queryCtrl = TextEditingController();
-  late final Future<List<BillItem>> _billsFuture;
+  Future<List<BillItem>> _billsFuture = Future.value(const <BillItem>[]);
 
   bool _filterOpen = false;
 
@@ -45,7 +46,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   void initState() {
     super.initState();
-    _billsFuture = DatabaseHelper.instance.getAllBills();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final ids = await ref.read(includedWalletIdsProvider.future);
+      if (!mounted) return;
+      setState(() {
+        _billsFuture = DatabaseHelper.instance.getAllBills(walletIds: ids);
+      });
+    });
   }
 
   @override
@@ -66,6 +73,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           _tempPaymentMethod = '';
         });
       }
+    });
+    ref.listen(includedWalletIdsProvider, (_, next) {
+      next.whenData((ids) {
+        setState(() {
+          _billsFuture = DatabaseHelper.instance.getAllBills(walletIds: ids);
+        });
+      });
     });
     return Scaffold(
       resizeToAvoidBottomInset: false,

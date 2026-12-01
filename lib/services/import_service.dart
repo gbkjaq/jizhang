@@ -87,12 +87,14 @@ class _ImportedRecord {
 class _ImportedWallet {
   final String id;
   final String name;
+  final bool includeInTotal;
   final String createdAt;
   final String updatedAt;
 
   const _ImportedWallet({
     required this.id,
     required this.name,
+    required this.includeInTotal,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -101,6 +103,7 @@ class _ImportedWallet {
     return _ImportedWallet(
       id: (json['id'] as String?) ?? BillItem.defaultWalletId,
       name: (json['name'] as String?) ?? '钱包',
+      includeInTotal: (json['include_in_total'] as int?) != 0,
       createdAt: (json['created_at'] as String?) ?? '',
       updatedAt: (json['updated_at'] as String?) ?? '',
     );
@@ -110,6 +113,7 @@ class _ImportedWallet {
     return WalletItem(
       id: id,
       name: name,
+      includeInTotal: includeInTotal,
       createdAt: createdAt.isEmpty ? DateTime.now().toIso8601String() : createdAt,
       updatedAt: updatedAt.isEmpty ? DateTime.now().toIso8601String() : updatedAt,
     );

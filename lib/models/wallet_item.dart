@@ -1,12 +1,14 @@
 class WalletItem {
   final String id;
   final String name;
+  final bool includeInTotal;
   final String createdAt;
   final String updatedAt;
 
   const WalletItem({
     required this.id,
     required this.name,
+    this.includeInTotal = true,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -15,6 +17,7 @@ class WalletItem {
     return {
       'id': id,
       'name': name,
+      'include_in_total': includeInTotal ? 1 : 0,
       'created_at': createdAt,
       'updated_at': updatedAt,
     };
@@ -24,15 +27,23 @@ class WalletItem {
     return WalletItem(
       id: map['id'] as String,
       name: map['name'] as String,
+      includeInTotal: (map['include_in_total'] as int?) != 0,
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String,
     );
   }
 
-  WalletItem copyWith({String? id, String? name, String? createdAt, String? updatedAt}) {
+  WalletItem copyWith({
+    String? id,
+    String? name,
+    bool? includeInTotal,
+    String? createdAt,
+    String? updatedAt,
+  }) {
     return WalletItem(
       id: id ?? this.id,
       name: name ?? this.name,
+      includeInTotal: includeInTotal ?? this.includeInTotal,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

@@ -7,6 +7,12 @@ final walletsProvider = FutureProvider<List<WalletItem>>((ref) async {
   return DatabaseHelper.instance.getWallets();
 });
 
+/// 参与统计的钱包 ID 列表（includeInTotal == true）
+final includedWalletIdsProvider = FutureProvider<List<String>>((ref) async {
+  final wallets = await ref.watch(walletsProvider.future);
+  return wallets.where((w) => w.includeInTotal).map((w) => w.id).toList();
+});
+
 class CurrentWalletNotifier extends AsyncNotifier<String> {
   final _db = DatabaseHelper.instance;
 
@@ -35,6 +41,11 @@ class CurrentWalletNotifier extends AsyncNotifier<String> {
     await _db.renameWallet(walletId, trimmed);
     ref.invalidate(walletsProvider);
     ref.invalidate(currentWalletProvider);
+  }
+
+  Future<void> setWalletIncludedInTotal(String walletId, bool included) async {
+    await _db.setWalletIncludedInTotal(walletId, included);
+    ref.invalidate(walletsProvider);
   }
 }
 

@@ -455,7 +455,7 @@ class _AppFooter extends StatelessWidget {
       child: Column(
         children: [
           const Text(
-            '我想省',
+            '我想赚钱',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,

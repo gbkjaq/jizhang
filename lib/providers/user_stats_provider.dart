@@ -32,13 +32,13 @@ class UserStats {
 final userStatsProvider = FutureProvider<UserStats>((ref) async {
   // 任何账单变更（增/改/删）都会通过 billListProvider 重建本 Provider
   ref.watch(billListProvider);
-  final walletId = await ref.watch(currentWalletIdProvider.future);
+  final walletIds = await ref.watch(includedWalletIdsProvider.future);
 
   final db = DatabaseHelper.instance;
-  final count = await db.getTotalBillCount(walletId: walletId);
+  final count = await db.getTotalBillCount(walletIds: walletIds);
   if (count == 0) return UserStats.empty;
 
-  final dates = await db.getDistinctBillDates(walletId: walletId);
+  final dates = await db.getDistinctBillDates(walletIds: walletIds);
   final dateSet = dates.toSet();
   final totalDays = dateSet.length;
 

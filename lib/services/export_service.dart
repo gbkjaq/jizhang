@@ -70,7 +70,7 @@ class ExportService {
   Future<String?> saveExportFile() async {
     final jsonString = await buildExportJson();
     final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final fileName = '我想省备份_$timestamp.json';
+    final fileName = '我想赚钱备份_$timestamp.json';
     final bytes = Uint8List.fromList(utf8.encode(jsonString));
     final path = await FilePicker.platform.saveFile(
       dialogTitle: '保存 JSON 备份',

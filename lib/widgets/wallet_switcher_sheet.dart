@@ -85,21 +85,56 @@ Future<void> showWalletSwitcherSheet(BuildContext context, WidgetRef ref) async 
                               '¥${formatAmount(value)}',
                               style: TextStyle(fontSize: 13, color: valueColor),
                             ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.edit, size: 20),
-                              tooltip: '改名',
-                              onPressed: () async {
-                                final name = await _askWalletName(
-                                  context,
-                                  title: '重命名钱包',
-                                  confirmLabel: '保存',
-                                  currentName: wallet.name,
-                                );
-                                if (name == null || name.trim().isEmpty) return;
-                                await ref
-                                    .read(currentWalletIdProvider.notifier)
-                                    .renameWallet(wallet.id, name);
-                              },
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      height: 24,
+                                      width: 24,
+                                      child: Checkbox(
+                                        value: wallet.includeInTotal,
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        visualDensity: VisualDensity.compact,
+                                        onChanged: (v) async {
+                                          await ref
+                                              .read(currentWalletIdProvider.notifier)
+                                              .setWalletIncludedInTotal(
+                                                wallet.id,
+                                                v ?? true,
+                                              );
+                                        },
+                                      ),
+                                    ),
+                                    const Text(
+                                      '计入统计',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.edit, size: 20),
+                                  tooltip: '改名',
+                                  onPressed: () async {
+                                    final name = await _askWalletName(
+                                      context,
+                                      title: '重命名钱包',
+                                      confirmLabel: '保存',
+                                      currentName: wallet.name,
+                                    );
+                                    if (name == null || name.trim().isEmpty) return;
+                                    await ref
+                                        .read(currentWalletIdProvider.notifier)
+                                        .renameWallet(wallet.id, name);
+                                  },
+                                ),
+                              ],
                             ),
                             onTap: () async {
                               await ref

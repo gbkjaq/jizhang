@@ -5,6 +5,7 @@ import '../db/database_helper.dart';
 import '../models/bill_item.dart';
 import '../providers/bill_provider.dart';
 import '../providers/payment_method_provider.dart';
+import '../providers/wallet_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/payment_method_widgets.dart';
@@ -31,8 +32,10 @@ class _BillStatementPageState extends ConsumerState<BillStatementPage> {
   }
 
   Future<_StatementData> _loadData() async {
+    final walletIds = await ref.read(includedWalletIdsProvider.future);
     final bills = await _db.getAllBills(
       paymentMethod: _selectedPaymentMethod.isEmpty ? null : _selectedPaymentMethod,
+      walletIds: walletIds,
     );
     final years = _extractYears(bills);
     if (!years.contains(_selectedYear)) {

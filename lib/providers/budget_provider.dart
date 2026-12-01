@@ -61,7 +61,7 @@ class BudgetNotifier extends AsyncNotifier<BudgetData> {
   Future<BudgetData> build() async {
     final periodType = ref.watch(budgetPeriodProvider);
     final selectedMonth = ref.watch(selectedMonthProvider);
-    final walletId = await ref.watch(currentWalletIdProvider.future);
+    final walletIds = await ref.watch(includedWalletIdsProvider.future);
     // 监听账单变化，自动刷新支出
     ref.watch(billListProvider);
 
@@ -75,27 +75,38 @@ class BudgetNotifier extends AsyncNotifier<BudgetData> {
     final budgets = await _db.getBudgets(
       periodType: periodTypeStr,
       period: period,
-      walletId: walletId,
+      walletIds: walletIds,
     );
 
     BudgetItem? total;
-    final categoryBudgets = <BudgetItem>[];
+    final categoryByIcon = <int, BudgetItem>{};
     for (final b in budgets) {
       if (b.isTotal) {
-        total = b;
+        if (total == null) {
+          total = b;
+        } else {
+          total = total.copyWith(amount: total.amount + b.amount);
+        }
       } else {
-        categoryBudgets.add(b);
+        final existing = categoryByIcon[b.iconId];
+        if (existing == null) {
+          categoryByIcon[b.iconId] = b;
+        } else {
+          categoryByIcon[b.iconId] =
+              existing.copyWith(amount: existing.amount + b.amount);
+        }
       }
     }
-    categoryBudgets.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final categoryBudgets = categoryByIcon.values.toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
     final categoryExpenses = await _db.getExpenseGroupByIconId(
       period,
-      walletId: walletId,
+      walletIds: walletIds,
     );
     final totalExpense = periodType == BudgetPeriodType.month
-        ? await _db.getMonthlyExpense(period, walletId: walletId)
-        : await _db.getYearlyExpense(period, walletId: walletId);
+        ? await _db.getMonthlyExpense(period, walletIds: walletIds)
+        : await _db.getYearlyExpense(period, walletIds: walletIds);
 
     return BudgetData(
       periodType: periodType,
@@ -254,13 +265,15 @@ final monthlyTotalBudgetProvider = FutureProvider<double>((ref) async {
   final month = ref.watch(selectedMonthProvider);
   // 让账单变更后能间接刷新（保持与其他汇总联动）
   ref.watch(billListProvider);
+  final walletIds = await ref.watch(includedWalletIdsProvider.future);
   final budgets = await DatabaseHelper.instance.getBudgets(
     periodType: 'month',
     period: month,
-    walletId: await ref.watch(currentWalletIdProvider.future),
+    walletIds: walletIds,
   );
+  double total = 0;
   for (final b in budgets) {
-    if (b.isTotal) return b.amount;
+    if (b.isTotal) total += b.amount;
   }
-  return 0;
+  return total;
 });

@@ -68,7 +68,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   alignment: Alignment.center,
                   children: [
                     const Text(
-                      '我想省',
+                      '我想赚钱',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
