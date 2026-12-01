@@ -94,5 +94,13 @@ final monthlySummaryProvider =
 final walletMonthlySummaryProvider =
     FutureProvider<Map<String, WalletMonthlySummary>>((ref) async {
   final month = ref.watch(selectedMonthProvider);
+  ref.watch(billListProvider);
   return DatabaseHelper.instance.getMonthlySummariesByWallet(month);
+});
+
+/// 按钱包分组的全部时间收支统计。
+final walletAllTimeSummaryProvider =
+    FutureProvider<Map<String, WalletMonthlySummary>>((ref) async {
+  ref.watch(billListProvider);
+  return DatabaseHelper.instance.getAllTimeSummariesByWallet();
 });

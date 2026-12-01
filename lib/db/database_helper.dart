@@ -920,6 +920,27 @@ class DatabaseHelper {
     };
   }
 
+  /// 按钱包聚合全部时间的收入和支出。
+  Future<Map<String, WalletMonthlySummary>> getAllTimeSummariesByWallet() async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT wallet_id,
+        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
+        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
+      FROM bills
+      GROUP BY wallet_id
+      ''',
+    );
+    return {
+      for (final row in rows)
+        row['wallet_id'] as String: WalletMonthlySummary(
+          income: (row['income'] as num).toDouble(),
+          expense: (row['expense'] as num).toDouble(),
+        ),
+    };
+  }
+
   Future<List<AssetItem>> getAssets({String? walletId, List<String>? walletIds}) async {
     final db = await database;
     final where = _walletClause('1 = 1', walletId, walletIds: walletIds);

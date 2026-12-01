@@ -223,7 +223,7 @@ void main() {
     expect(find.text('支出'), findsOneWidget);
     expect(find.text('结余'), findsOneWidget);
     // 打开弹层默认展示结余：收入 100 - 支出 30 = 70
-    expect(find.text('¥70'), findsOneWidget);
+    expect(find.text('+¥70'), findsOneWidget);
     expect(find.text('¥100'), findsNothing);
 
     await tester.tap(find.text('收入'));
@@ -236,6 +236,6 @@ void main() {
 
     await tester.tap(find.text('结余'));
     await tester.pumpAndSettle();
-    expect(find.text('¥70'), findsOneWidget);
+    expect(find.text('+¥70'), findsOneWidget);
   });
 }
