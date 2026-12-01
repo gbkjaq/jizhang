@@ -32,7 +32,7 @@ class UserStats {
 final userStatsProvider = FutureProvider<UserStats>((ref) async {
   // 任何账单变更（增/改/删）都会通过 billListProvider 重建本 Provider
   ref.watch(billListProvider);
-  final walletIds = await ref.watch(includedWalletIdsProvider.future);
+  final walletIds = await ref.watch(effectiveStatsWalletIdsProvider.future);
 
   final db = DatabaseHelper.instance;
   final count = await db.getTotalBillCount(walletIds: walletIds);

@@ -201,7 +201,7 @@ final badgeProvider = FutureProvider<BadgeData>((ref) async {
   // 监听账单变化，账单一旦增删都会自动刷新徽章页
   ref.watch(billListProvider);
   final stats = await ref.watch(userStatsProvider.future);
-  final walletIds = await ref.watch(includedWalletIdsProvider.future);
+  final walletIds = await ref.watch(effectiveStatsWalletIdsProvider.future);
   final iconCounts = await DatabaseHelper.instance.getBillCountGroupByIconId(
     walletIds: walletIds,
   );

@@ -21,7 +21,7 @@ class AssetNotifier extends AsyncNotifier<AssetSummary> {
 
   @override
   Future<AssetSummary> build() async {
-    final walletIds = await ref.watch(includedWalletIdsProvider.future);
+    final walletIds = await ref.watch(effectiveStatsWalletIdsProvider.future);
     final assets = await _db.getAssets(walletIds: walletIds);
     final debts = <AssetItem>[];
     final credits = <AssetItem>[];

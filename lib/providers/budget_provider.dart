@@ -61,7 +61,7 @@ class BudgetNotifier extends AsyncNotifier<BudgetData> {
   Future<BudgetData> build() async {
     final periodType = ref.watch(budgetPeriodProvider);
     final selectedMonth = ref.watch(selectedMonthProvider);
-    final walletIds = await ref.watch(includedWalletIdsProvider.future);
+    final walletIds = await ref.watch(effectiveStatsWalletIdsProvider.future);
     // 监听账单变化，自动刷新支出
     ref.watch(billListProvider);
 
@@ -265,7 +265,7 @@ final monthlyTotalBudgetProvider = FutureProvider<double>((ref) async {
   final month = ref.watch(selectedMonthProvider);
   // 让账单变更后能间接刷新（保持与其他汇总联动）
   ref.watch(billListProvider);
-  final walletIds = await ref.watch(includedWalletIdsProvider.future);
+  final walletIds = await ref.watch(effectiveStatsWalletIdsProvider.future);
   final budgets = await DatabaseHelper.instance.getBudgets(
     periodType: 'month',
     period: month,

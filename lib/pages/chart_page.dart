@@ -125,7 +125,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
     final db = DatabaseHelper.instance;
     List<BillItem> bills = [];
     List<BillItem> prevBills = [];
-    final walletId = await ref.read(currentWalletIdProvider.future);
+    final walletIds = await ref.read(effectiveStatsWalletIdsProvider.future);
     switch (period) {
       case ChartPeriod.week:
         final w = ref.read(selectedWeekProvider);
@@ -139,7 +139,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           paymentMethod: _selectedPaymentMethod.isEmpty
               ? null
               : _selectedPaymentMethod,
-          walletId: walletId,
+          walletIds: walletIds,
         );
         // 上一周
         final prevStart = w.startDate.subtract(const Duration(days: 7));
@@ -154,7 +154,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           paymentMethod: _selectedPaymentMethod.isEmpty
               ? null
               : _selectedPaymentMethod,
-          walletId: walletId,
+          walletIds: walletIds,
         );
       case ChartPeriod.month:
         final m = ref.read(selectedChartMonthProvider);
@@ -163,7 +163,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           paymentMethod: _selectedPaymentMethod.isEmpty
               ? null
               : _selectedPaymentMethod,
-          walletId: walletId,
+          walletIds: walletIds,
         );
         // 上一月
         final parts = m.split('-');
@@ -174,7 +174,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           paymentMethod: _selectedPaymentMethod.isEmpty
               ? null
               : _selectedPaymentMethod,
-          walletId: walletId,
+          walletIds: walletIds,
         );
       case ChartPeriod.year:
         final y = ref.read(selectedYearProvider);
@@ -183,7 +183,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           paymentMethod: _selectedPaymentMethod.isEmpty
               ? null
               : _selectedPaymentMethod,
-          walletId: walletId,
+          walletIds: walletIds,
         );
         // 上一年
         final prevY = '${int.parse(y) - 1}';
@@ -192,7 +192,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           paymentMethod: _selectedPaymentMethod.isEmpty
               ? null
               : _selectedPaymentMethod,
-          walletId: walletId,
+          walletIds: walletIds,
         );
     }
     // 按分类汇总上一周期数据
@@ -231,7 +231,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         _loadData();
       }
     });
-    ref.listen(currentWalletIdProvider, (_, __) => _loadData());
+    ref.listen(effectiveStatsWalletIdsProvider, (_, __) => _loadData());
     // 切入图表页时重置到当前日期
     ref.listen(navigationProvider, (prev, next) {
       if (next == 1 && prev != 1) _resetToNow();

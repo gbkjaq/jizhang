@@ -13,6 +13,18 @@ final includedWalletIdsProvider = FutureProvider<List<String>>((ref) async {
   return wallets.where((w) => w.includeInTotal).map((w) => w.id).toList();
 });
 
+/// 当前统计范围：
+/// - 当前钱包已勾选“计入统计”：汇总所有勾选钱包
+/// - 当前钱包未勾选：仅统计当前钱包
+final effectiveStatsWalletIdsProvider = FutureProvider<List<String>>((ref) async {
+  final currentWalletId = await ref.watch(currentWalletIdProvider.future);
+  final wallets = await ref.watch(walletsProvider.future);
+  final current = wallets.where((w) => w.id == currentWalletId).toList();
+  final isIncluded = current.isNotEmpty ? current.first.includeInTotal : true;
+  if (!isIncluded) return [currentWalletId];
+  return wallets.where((w) => w.includeInTotal).map((w) => w.id).toList();
+});
+
 class CurrentWalletNotifier extends AsyncNotifier<String> {
   final _db = DatabaseHelper.instance;
 
