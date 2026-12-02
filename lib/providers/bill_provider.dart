@@ -19,15 +19,18 @@ final selectedMonthProvider = NotifierProvider<SelectedMonthNotifier, String>(
   SelectedMonthNotifier.new,
 );
 
-/// 当月账单列表
+/// 当月账单明细列表（只展示当前钱包）
+///
+/// 汇总统计仍使用 [effectiveStatsWalletIdsProvider]，不要把这个 Provider
+/// 当作统计范围使用。
 class BillListNotifier extends AsyncNotifier<List<BillItem>> {
   final _db = DatabaseHelper.instance;
 
   @override
   Future<List<BillItem>> build() async {
     final month = ref.watch(selectedMonthProvider);
-    final walletIds = await ref.watch(effectiveStatsWalletIdsProvider.future);
-    return _db.getBillsByMonth(month, walletIds: walletIds);
+    final walletId = await ref.watch(currentWalletIdProvider.future);
+    return _db.getBillsByMonth(month, walletId: walletId);
   }
 
   Future<void> add(BillItem bill) async {

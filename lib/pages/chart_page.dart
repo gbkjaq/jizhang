@@ -232,6 +232,8 @@ class _ChartPageState extends ConsumerState<ChartPage> {
       }
     });
     ref.listen(effectiveStatsWalletIdsProvider, (_, __) => _loadData());
+    // 图表统计范围不变，但点击后的账单明细只展示当前钱包。
+    ref.listen(currentWalletIdProvider, (_, _) => _loadData());
     // 切入图表页时重置到当前日期
     ref.listen(navigationProvider, (prev, next) {
       if (next == 1 && prev != 1) _resetToNow();
@@ -900,6 +902,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         () => _RankItem(category: b.category, iconId: b.iconId),
       );
       entry.amount += b.amount;
+    }
+    // 排行榜金额保持统计口径，展开后的账单明细只看当前钱包。
+    for (final b in _currentWalletOnly(filtered)) {
       billsByCategory.putIfAbsent(b.category, () => []).add(b);
     }
     final list = map.values.toList()
@@ -1245,10 +1250,17 @@ class _ChartPageState extends ConsumerState<ChartPage> {
         datePrefix = '$y-${(spotIdx + 1).toString().padLeft(2, '0')}';
     }
     return billsForChartSpot(
-      bills: filtered,
+      bills: _currentWalletOnly(filtered),
       datePrefix: datePrefix,
       limitToTop3: !showAllBills,
     );
+  }
+
+  /// 明细列表只保留当前钱包的账单；统计汇总仍使用完整数据。
+  List<BillItem> _currentWalletOnly(List<BillItem> bills) {
+    final walletId = ref.read(currentWalletIdProvider).value;
+    if (walletId == null) return bills;
+    return bills.where((bill) => bill.walletId == walletId).toList();
   }
 
   void _showTopBillsSheet(

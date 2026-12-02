@@ -164,9 +164,17 @@ class DatabaseHelper {
           await _seedDefaultPaymentMethods(db);
         }
         if (oldVersion < 10) {
-          await db.execute(
-            "ALTER TABLE wallets ADD COLUMN include_in_total INTEGER NOT NULL DEFAULT 1",
+          // 从更早版本升级时，wallets 表可能已经由当前建表语句创建，
+          // 因而已经带有 include_in_total 列。
+          final walletColumns = await db.rawQuery('PRAGMA table_info(wallets)');
+          final hasIncludeInTotal = walletColumns.any(
+            (column) => column['name'] == 'include_in_total',
           );
+          if (!hasIncludeInTotal) {
+            await db.execute(
+              "ALTER TABLE wallets ADD COLUMN include_in_total INTEGER NOT NULL DEFAULT 1",
+            );
+          }
         }
       },
     );
