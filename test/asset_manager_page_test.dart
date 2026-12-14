@@ -17,7 +17,9 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('ledger_asset_test_');
-    DatabaseHelper.overrideDatabasePathForTest(p.join(tempDir!.path, 'ledger.db'));
+    DatabaseHelper.overrideDatabasePathForTest(
+      p.join(tempDir!.path, 'ledger.db'),
+    );
     await DatabaseHelper.resetForTest();
   });
 
@@ -30,12 +32,15 @@ void main() {
   });
 
   testWidgets('asset manager page renders core sections', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: AssetManagerPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: AssetManagerPage()),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+    });
+    await tester.pump();
 
     expect(find.text('资产管家'), findsOneWidget);
     expect(find.text('负债'), findsWidgets);

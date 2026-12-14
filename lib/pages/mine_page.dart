@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data/account_data.dart';
 import '../models/bill_item.dart';
+import '../providers/backup_provider.dart';
 import '../providers/bill_provider.dart';
 import '../providers/budget_provider.dart';
 import '../providers/asset_provider.dart';
@@ -14,9 +16,11 @@ import '../providers/category_provider.dart';
 import '../providers/user_stats_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../providers/payment_method_provider.dart';
+import '../services/backup_format.dart';
 import '../services/export_service.dart';
 import '../services/import_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/backup_status.dart';
 import '../utils/icon_helper.dart';
 import 'badge_page.dart';
 import 'payment_method_manager_page.dart';
@@ -205,7 +209,10 @@ class _WalletCard extends ConsumerWidget {
         borderRadius: BorderRadius.circular(10),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          leading: const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primaryDark),
+          leading: const Icon(
+            Icons.account_balance_wallet_outlined,
+            color: AppColors.primaryDark,
+          ),
           title: Text(name),
           subtitle: Text(id),
           trailing: const Icon(Icons.chevron_right),
@@ -328,7 +335,9 @@ class _PaymentMethodCard extends ConsumerWidget {
           subtitle: '新增、改名、排序和删除支付方式',
           onTap: () {
             Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const PaymentMethodManagerPage()),
+              MaterialPageRoute<void>(
+                builder: (_) => const PaymentMethodManagerPage(),
+              ),
             );
           },
         ),
@@ -594,90 +603,55 @@ class _NavTile extends StatelessWidget {
 }
 
 // ==========================================================================
-// 通用：单行设置项（图标 + 标题 + 副标题 + 右侧控件）
-// ==========================================================================
-class _SettingTile extends StatelessWidget {
-  const _SettingTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 20, color: AppColors.primaryDark),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          trailing,
-        ],
-      ),
-    );
-  }
-}
-
-// ==========================================================================
 // 数据导入卡片
 // ==========================================================================
 class _ImportCard extends ConsumerWidget {
   const _ImportCard();
 
-  Future<void> _exportData(BuildContext context) async {
+  Future<void> _exportData(BuildContext context, WidgetRef ref) async {
     try {
-      final savedPath = await ExportService().saveExportFile();
+      final result = await ExportService().saveExportFile();
       if (!context.mounted) return;
-      if (savedPath == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已取消导出')),
-        );
+      if (result == null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('已取消导出')));
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已保存备份: $savedPath')),
+
+      ref.invalidate(lastBackupAtProvider);
+
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('备份成功'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('共 ${result.billCount} 笔账单已保存。'),
+              const SizedBox(height: 8),
+              Text(
+                result.path,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => _shareBackup(context, result.path),
+              child: const Text('分享备份'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('完成'),
+            ),
+          ],
+        ),
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -687,7 +661,27 @@ class _ImportCard extends ConsumerWidget {
     }
   }
 
+  Future<void> _shareBackup(BuildContext context, String path) async {
+    try {
+      final renderBox = context.findRenderObject();
+      final origin = renderBox is RenderBox && renderBox.hasSize
+          ? renderBox.localToGlobal(Offset.zero) & renderBox.size
+          : null;
+      await Share.shareXFiles(
+        [XFile(path)],
+        subject: '我想赚钱备份',
+        sharePositionOrigin: origin,
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('分享失败: $e'), backgroundColor: Colors.red),
+      );
+    }
+  }
+
   Future<void> _pickAndImport(BuildContext context, WidgetRef ref) async {
+    var progressShown = false;
     try {
       // 1. 选择文件
       final result = await FilePicker.platform.pickFiles(
@@ -699,7 +693,15 @@ class _ImportCard extends ConsumerWidget {
       if (result == null || result.files.isEmpty) return;
 
       final file = result.files.first;
-      final jsonString = utf8.decode(file.bytes!);
+      final bytes = file.bytes;
+      if (bytes == null) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('无法读取所选文件，请重新选择')));
+        return;
+      }
+      final jsonString = utf8.decode(bytes);
 
       // 2. 解析预览
       final service = ImportService();
@@ -716,8 +718,9 @@ class _ImportCard extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _previewRow('文件', file.name),
               _previewRow('数据来源', preview.source),
-              _previewRow('导出时间', preview.exportedAt),
+              _previewRow('导出时间', formatImportedAt(preview.exportedAt)),
               const Divider(height: 16),
               _previewRow('钱包', '${preview.walletCount} 个'),
               _previewRow('支付方式', '${preview.paymentMethodCount} 个'),
@@ -728,9 +731,28 @@ class _ImportCard extends ConsumerWidget {
               _previewRow('收入分类', '${preview.incomeCategories} 个'),
               const SizedBox(height: 12),
               const Text(
-                '⚠️ 导入将跳过已存在的重复记录。',
+                '只合并新增记录，不会覆盖现有数据。',
                 style: TextStyle(fontSize: 12, color: Colors.orange),
               ),
+              const SizedBox(height: 4),
+              const Text(
+                '建议先导出当前数据，再执行导入。',
+                style: TextStyle(fontSize: 12, color: Colors.orange),
+              ),
+              if (preview.source != BackupFormat.source) ...[
+                const SizedBox(height: 4),
+                const Text(
+                  '数据来源不是“我想赚钱”，请确认文件无误。',
+                  style: TextStyle(fontSize: 12, color: Colors.orange),
+                ),
+              ],
+              if (preview.formatVersion > BackupFormat.version) ...[
+                const SizedBox(height: 4),
+                const Text(
+                  '备份格式版本较新，可能无法完整导入。',
+                  style: TextStyle(fontSize: 12, color: Colors.orange),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -754,6 +776,7 @@ class _ImportCard extends ConsumerWidget {
         barrierDismissible: false,
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
+      progressShown = true;
 
       // 5. 执行导入
       final importResult = await service.importFromJson(jsonString);
@@ -762,6 +785,7 @@ class _ImportCard extends ConsumerWidget {
 
       // 关闭进度对话框
       Navigator.of(context).pop();
+      progressShown = false;
 
       // 刷新所有数据 Provider，使首页/统计等页面即时显示新数据
       ref.invalidate(billListProvider);
@@ -799,9 +823,21 @@ class _ImportCard extends ConsumerWidget {
                 _previewRow('跳过重复', '${importResult.skippedBills} 条'),
               if (importResult.importedCategories > 0)
                 _previewRow('新增分类', '${importResult.importedCategories} 个'),
+              const SizedBox(height: 12),
+              const Text(
+                '建议现在导出一次备份，保存导入后的数据。',
+                style: TextStyle(fontSize: 12, color: Colors.orange),
+              ),
             ],
           ),
           actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _exportData(context, ref);
+              },
+              child: const Text('立即备份'),
+            ),
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('完成'),
@@ -811,8 +847,10 @@ class _ImportCard extends ConsumerWidget {
       );
     } catch (e) {
       if (!context.mounted) return;
-      // 确保进度对话框关闭
-      Navigator.of(context).maybePop();
+      // 只关闭导入进度框，避免解析失败时误把页面本身弹出。
+      if (progressShown) {
+        Navigator.of(context).maybePop();
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('导入失败: $e'), backgroundColor: Colors.red),
       );
@@ -844,9 +882,28 @@ class _ImportCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final backupAsync = ref.watch(lastBackupAtProvider);
+    final lastBackupAt = backupAsync.value;
+    final loading = backupAsync.isLoading && !backupAsync.hasValue;
+    final needsBackup =
+        loading ||
+        backupAsync.hasError ||
+        BackupStatus.needsBackup(lastBackupAt);
+    final label = loading
+        ? '正在读取备份状态…'
+        : backupAsync.hasError
+        ? '无法读取备份状态'
+        : BackupStatus.lastBackupLabel(lastBackupAt);
+
     return _SectionCard(
       title: '数据',
       children: [
+        _BackupStatusBanner(
+          label: label,
+          needsBackup: needsBackup,
+          loading: loading,
+        ),
+        const SizedBox(height: 8),
         _NavTile(
           leading: const Icon(
             Icons.file_upload_outlined,
@@ -855,7 +912,7 @@ class _ImportCard extends ConsumerWidget {
           ),
           title: '数据导出',
           subtitle: '保存全部钱包的 JSON 备份',
-          onTap: () => _exportData(context),
+          onTap: () => _exportData(context, ref),
         ),
         const SizedBox(height: 8),
         _NavTile(
@@ -869,6 +926,65 @@ class _ImportCard extends ConsumerWidget {
           onTap: () => _pickAndImport(context, ref),
         ),
       ],
+    );
+  }
+}
+
+class _BackupStatusBanner extends StatelessWidget {
+  const _BackupStatusBanner({
+    required this.label,
+    required this.needsBackup,
+    required this.loading,
+  });
+
+  final String label;
+  final bool needsBackup;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = needsBackup ? Colors.orange.shade800 : Colors.green.shade700;
+    final background = needsBackup
+        ? const Color(0xFFFFF4E5)
+        : const Color(0xFFEAF7EE);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            needsBackup
+                ? Icons.warning_amber_rounded
+                : Icons.cloud_done_outlined,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            loading ? '检查中' : (needsBackup ? '建议备份' : '已备份'),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

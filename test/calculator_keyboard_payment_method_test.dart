@@ -18,7 +18,9 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('ledger_keyboard_test_');
-    DatabaseHelper.overrideDatabasePathForTest(p.join(tempDir!.path, 'ledger.db'));
+    DatabaseHelper.overrideDatabasePathForTest(
+      p.join(tempDir!.path, 'ledger.db'),
+    );
     await DatabaseHelper.resetForTest();
   });
 
@@ -30,25 +32,31 @@ void main() {
     }
   });
 
-  testWidgets('calculator keyboard submits the selected payment method', (tester) async {
+  testWidgets('calculator keyboard submits the selected payment method', (
+    tester,
+  ) async {
     String? paymentMethod;
 
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: CalculatorKeyboard(
-              categoryName: '餐饮',
-              categoryIconPath: 'assets/images/1_s.png',
-              initialPaymentMethod: PaymentMethod.alipay,
-              onComplete: (amount, note, date, method) {
-                paymentMethod = method;
-              },
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: CalculatorKeyboard(
+                categoryName: '餐饮',
+                categoryIconPath: 'assets/images/1_s@3x.png',
+                initialPaymentMethod: PaymentMethod.alipay,
+                onComplete: (amount, note, date, method) {
+                  paymentMethod = method;
+                },
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
 
     await tester.tap(find.text('银行卡'));
     await tester.pump();

@@ -16,8 +16,12 @@ void main() {
   Directory? tempDir;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('ledger_payment_method_page_test_');
-    DatabaseHelper.overrideDatabasePathForTest(p.join(tempDir!.path, 'ledger.db'));
+    tempDir = await Directory.systemTemp.createTemp(
+      'ledger_payment_method_page_test_',
+    );
+    DatabaseHelper.overrideDatabasePathForTest(
+      p.join(tempDir!.path, 'ledger.db'),
+    );
     await DatabaseHelper.resetForTest();
   });
 
@@ -30,13 +34,15 @@ void main() {
   });
 
   testWidgets('payment method manager renders default methods', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: PaymentMethodManagerPage()),
-      ),
-    );
-
-    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: PaymentMethodManagerPage()),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+    });
+    await tester.pump();
 
     expect(find.text('微信'), findsWidgets);
     expect(find.text('支付宝'), findsWidgets);

@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/badge_provider.dart';
 import '../providers/badge_seen_provider.dart';
-import '../providers/bill_provider.dart';
 import '../providers/keyboard_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/payment_method_provider.dart';

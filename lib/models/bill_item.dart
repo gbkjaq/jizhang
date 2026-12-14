@@ -20,7 +20,7 @@ class BillItem {
     required this.id,
     this.walletId = defaultWalletId,
     required this.type,
-    String paymentMethod = PaymentMethod.wechat,
+    this.paymentMethod = PaymentMethod.wechat,
     required this.amount,
     required this.category,
     required this.note,
@@ -29,7 +29,7 @@ class BillItem {
     required this.iconId,
     required this.createdAt,
     required this.updatedAt,
-  }) : paymentMethod = paymentMethod;
+  });
 
   /// 净额：收入记为正，支出记为负（负数支出视为退款，记为正）。
   double get netAmount => type == 'income' ? amount : -amount;

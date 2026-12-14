@@ -17,8 +17,12 @@ void main() {
   Directory? tempDir;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('ledger_keyboard_wrap_test_');
-    DatabaseHelper.overrideDatabasePathForTest(p.join(tempDir!.path, 'ledger.db'));
+    tempDir = await Directory.systemTemp.createTemp(
+      'ledger_keyboard_wrap_test_',
+    );
+    DatabaseHelper.overrideDatabasePathForTest(
+      p.join(tempDir!.path, 'ledger.db'),
+    );
     await DatabaseHelper.resetForTest();
   });
 
@@ -30,28 +34,33 @@ void main() {
     }
   });
 
-  testWidgets('calculator keyboard wraps payment methods into multiple rows', (tester) async {
-    final db = DatabaseHelper.instance;
-    await db.database;
-    await db.insertPaymentMethod('微信2');
-    await db.insertPaymentMethod('微信3');
-    await db.insertPaymentMethod('微信4');
-    await db.insertPaymentMethod('微信5');
+  testWidgets('calculator keyboard wraps payment methods into multiple rows', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final db = DatabaseHelper.instance;
+      await db.database;
+      await db.insertPaymentMethod('微信2');
+      await db.insertPaymentMethod('微信3');
+      await db.insertPaymentMethod('微信4');
+      await db.insertPaymentMethod('微信5');
 
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: CalculatorKeyboard(
-              categoryName: '餐饮',
-              categoryIconPath: 'assets/images/1_s.png',
-              initialPaymentMethod: PaymentMethod.alipay,
-              onComplete: (_, __, ___, ____) {},
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: CalculatorKeyboard(
+                categoryName: '餐饮',
+                categoryIconPath: 'assets/images/1_s@3x.png',
+                initialPaymentMethod: PaymentMethod.alipay,
+                onComplete: (_, __, ___, ____) {},
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
 
     await tester.pumpAndSettle();
 

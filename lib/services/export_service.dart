@@ -5,9 +5,31 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 
 import '../db/database_helper.dart';
+import '../utils/backup_status.dart';
+import 'backup_format.dart';
+
+class ExportSaveResult {
+  final String path;
+  final int billCount;
+
+  const ExportSaveResult({required this.path, required this.billCount});
+}
 
 class ExportService {
+  static const String lastBackupAtSettingKey = 'last_backup_at';
+
   final DatabaseHelper _db = DatabaseHelper.instance;
+
+  Future<DateTime?> getLastBackupAt() async {
+    final raw = await _db.getSetting(lastBackupAtSettingKey);
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  Future<void> markBackupCompleted({DateTime? at}) async {
+    final backupAt = at ?? DateTime.now();
+    await _db.setSetting(lastBackupAtSettingKey, backupAt.toIso8601String());
+  }
 
   Future<Map<String, dynamic>> buildExportData() async {
     final wallets = await _db.getWallets();
@@ -18,8 +40,8 @@ class ExportService {
     final paymentMethods = await _db.getPaymentMethods();
 
     return {
-      'formatVersion': 3,
-      'source': 'ledger_flutter',
+      'formatVersion': BackupFormat.version,
+      'source': BackupFormat.source,
       'exportedAt': DateTime.now().toIso8601String(),
       'wallets': [for (final item in wallets) item.toMap()],
       'bills': [for (final item in bills) item.toMap()],
@@ -67,10 +89,10 @@ class ExportService {
     return null;
   }
 
-  Future<String?> saveExportFile() async {
-    final jsonString = await buildExportJson();
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final fileName = '我想赚钱备份_$timestamp.json';
+  Future<ExportSaveResult?> saveExportFile() async {
+    final data = await buildExportData();
+    final jsonString = const JsonEncoder.withIndent('  ').convert(data);
+    final fileName = buildBackupFileName(DateTime.now());
     final bytes = Uint8List.fromList(utf8.encode(jsonString));
     final path = await FilePicker.platform.saveFile(
       dialogTitle: '保存 JSON 备份',
@@ -80,6 +102,10 @@ class ExportService {
     );
     if (path == null || path.isEmpty) return null;
 
-    return path;
+    await markBackupCompleted();
+    return ExportSaveResult(
+      path: path,
+      billCount: (data['bills'] as List<dynamic>).length,
+    );
   }
 }

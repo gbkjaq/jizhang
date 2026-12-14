@@ -126,7 +126,7 @@ void main() {
     );
 
     await DatabaseHelper.resetForTest();
-    DatabaseHelper.overrideDatabasePathForTest(p.join(tempDir!.path, 'ledger.db'));
+    DatabaseHelper.overrideDatabasePathForTest(p.join(tempDir!.path, 'ledger_import.db'));
     await DatabaseHelper.instance.database;
 
     final imported = await ImportService().importFromJson(jsonString);
